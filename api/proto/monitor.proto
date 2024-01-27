@@ -1,99 +1,28 @@
 syntax = "proto3";
 
-package monitor;
-
-option go_package = "github.com/your-username/realtime-model-monitor/api/proto";
+package monitor.v1;
 
 import "google/protobuf/timestamp.proto";
-import "google/protobuf/struct.proto"; // For flexible data types (JSON-like)
 
-// InferenceLogRequest captures a single model inference event.
-message InferenceLogRequest {
-  string model_id = 1;                           // Identifier for the model
-  google.protobuf.Timestamp timestamp = 2;       // Time of the inference
-  string request_id = 3;                         // Unique request ID for traceability
+option go_package = "github.com/your-org/realtime-model-monitor/api/proto/monitor/v1";
 
-  // Input features used for prediction (e.g., {"age": 30, "salary": 50000})
-  google.protobuf.Struct input_features = 4;
-
-  // Model's raw prediction output (e.g., {"probability": 0.9, "class": "positive"})
-  google.protobuf.Struct prediction = 5;
-
-  // Optional: Actual label if available (e.g., {"truth": "positive"})
-  google.protobuf.Struct actual_label = 6;
-
-  // Optional: Additional metadata (e.g., user ID, device type)
-  map<string, string> metadata = 7;
-}
-
-// InferenceLogResponse indicates the result of logging an inference.
-message InferenceLogResponse {
-  bool success = 1;
-  string message = 2;
-  string log_entry_id = 3; // Identifier for the stored log entry
-}
-
-// DriftCheckRequest initiates a drift detection analysis for a specific model.
-message DriftCheckRequest {
-  string model_id = 1;
-  google.protobuf.Timestamp start_time = 2; // Time window for analysis
-  google.protobuf.Timestamp end_time = 3;
-  repeated string features_to_monitor = 4; // Specific features to check for drift
-  DriftAlgorithm algorithm = 5; // Type of drift detection algorithm to use
-}
-
-// DriftCheckResponse contains the results of a drift detection analysis.
-message DriftCheckResponse {
-  string model_id = 1;
-  bool drift_detected = 2;
-  string analysis_summary = 3;
-  map<string, double> feature_drift_scores = 4; // Scores per feature
-  google.protobuf.Timestamp analysis_timestamp = 5;
-}
-
-// ExplanationRequest requests an explanation for a specific inference.
-message ExplanationRequest {
-  string model_id = 1;
-  string log_entry_id = 2; // ID of the inference log entry to explain
-  ExplanationMethod method = 3; // Method to use (LIME, SHAP, etc.)
-  google.protobuf.Struct instance_to_explain = 4; // The specific input features for which an explanation is desired.
-                                                    // If log_entry_id is provided, this field might be optional or used to override.
-}
-
-// ExplanationResponse contains the explanation for an inference.
-message ExplanationResponse {
-  string model_id = 1;
-  string log_entry_id = 2;
-  ExplanationMethod method = 3;
-  string explanation_summary = 4; // Human-readable summary
-  google.protobuf.Struct explanation_details = 5; // Detailed explanation structure (e.g., feature importances)
-  google.protobuf.Timestamp explanation_timestamp = 6;
-}
-
-// Defines available drift detection algorithms.
-enum DriftAlgorithm {
-  DRIFT_ALGORITHM_UNSPECIFIED = 0;
-  DRIFT_ALGORITHM_KS = 1; // Kolmogorov-Smirnov test for statistical difference
-  DRIFT_ALGORITHM_CHI_SQUARED = 2; // Chi-squared test for categorical features
-  DRIFT_ALGORITHM_EARLY_WARNING_SYSTEM = 3; // Placeholder for more advanced methods
-}
-
-// Defines available explanation methods.
-enum ExplanationMethod {
-  EXPLANATION_METHOD_UNSPECIFIED = 0;
-  EXPLANATION_METHOD_LIME = 1;
-  EXPLANATION_METHOD_SHAP = 2;
-  EXPLANATION_METHOD_FEATURE_IMPORTANCE = 3;
-}
-
-// ModelMonitorService provides APIs for logging inferences, detecting drift, and generating explanations.
+// ModelMonitorService provides APIs for real-time model monitoring.
 service ModelMonitorService {
-  // LogInference records a single model prediction event.
-  rpc LogInference(InferenceLogRequest) returns (InferenceLogResponse);
+  // LogInference records a single model inference event.
+  rpc LogInference (LogInferenceRequest) returns (LogInferenceResponse);
+}
 
-  // CheckDrift initiates a drift detection task for a given model and time window.
-  rpc CheckDrift(DriftCheckRequest) returns (DriftCheckResponse);
+// LogInferenceRequest is the request for logging a model inference.
+message LogInferenceRequest {
+  string model_id = 1;                         // Identifier for the model.
+  string inference_id = 2;                     // Unique identifier for this specific inference.
+  google.protobuf.Timestamp timestamp = 3;     // Timestamp when the inference occurred.
+  bytes input_data = 4;                        // Serialized input features (e.g., JSON, Protobuf).
+  bytes output_data = 5;                       // Serialized output predictions (e.g., JSON, Protobuf).
+  map<string, string> metadata = 6;            // Optional key-value metadata associated with the inference.
+}
 
-  // ExplainPrediction generates an explanation for a specific model prediction.
-  rpc ExplainPrediction(ExplanationRequest) returns (ExplanationResponse);
+// LogInferenceResponse is the response for logging a model inference.
+message LogInferenceResponse {
+  // Currently empty, may include status or confirmation in future.
 }
