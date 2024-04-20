@@ -6,45 +6,61 @@ import (
 	"strconv"
 )
 
-// Config holds all application-wide configuration parameters.
+// Config holds the application's configuration parameters.
+// In a real-world scenario, this might be loaded from a file (YAML, JSON) or more sophisticated env parsing.
 type Config struct {
-	ServerPort          int
-	DataStoreType       string // e.g., "postgres", "mongodb", "sqlite"
-	DataStoreConnString string
-	// Add more configuration parameters as features are implemented,
-	// e.g., for XAI service endpoints, alerting thresholds, etc.
+	GRPCPort  int
+	HTTPPort  int
+	StorePath string // Path for persistent data storage (e.g., SQLite file, base directory for other stores)
 }
 
-// LoadConfig loads configuration from environment variables,
-// providing default values if not specified.
+const (
+	defaultGRPCPort  = 50051
+	defaultHTTPPort  = 8080
+	defaultStorePath = "./data"
+)
+
+// LoadConfig loads configuration from environment variables, applying defaults if not set.
 func LoadConfig() *Config {
-	cfg := &Config{
-		ServerPort:          50051, // Default gRPC server port
-		DataStoreType:       "sqlite",
-		DataStoreConnString: "file:monitor.db?cache=shared&mode=rwc", // Default SQLite connection string
-	}
+	cfg := &Config{}
 
-	if portStr := os.Getenv("MONITOR_PORT"); portStr != "" {
-		if port, err := strconv.Atoi(portStr); err == nil {
-			cfg.ServerPort = port
+	// Load GRPC Port
+	grpcPortStr, ok := os.LookupEnv("GRPC_PORT")
+	if ok {
+		port, err := strconv.Atoi(grpcPortStr)
+		if err != nil {
+			log.Printf("WARNING: Invalid GRPC_PORT environment variable '%s'. Using default %d. Error: %v", grpcPortStr, defaultGRPCPort, err)
+			cfg.GRPCPort = defaultGRPCPort
 		} else {
-			log.Printf("Warning: Invalid MONITOR_PORT '%s', using default %d. Error: %v", portStr, cfg.ServerPort, err)
+			cfg.GRPCPort = port
 		}
+	} else {
+		cfg.GRPCPort = defaultGRPCPort
 	}
 
-	if dsType := os.Getenv("DATASTORE_TYPE"); dsType != "" {
-		cfg.DataStoreType = dsType
+	// Load HTTP Port
+	httpPortStr, ok := os.LookupEnv("HTTP_PORT")
+	if ok {
+		port, err := strconv.Atoi(httpPortStr)
+		if err != nil {
+			log.Printf("WARNING: Invalid HTTP_PORT environment variable '%s'. Using default %d. Error: %v", httpPortStr, defaultHTTPPort, err)
+			cfg.HTTPPort = defaultHTTPPort
+		} else {
+			cfg.HTTPPort = port
+		}
+	} else {
+		cfg.HTTPPort = defaultHTTPPort
 	}
 
-	if dsConnStr := os.Getenv("DATASTORE_CONN_STRING"); dsConnStr != "" {
-		cfg.DataStoreConnString = dsConnStr
+	// Load Store Path
+	storePathStr, ok := os.LookupEnv("STORE_PATH")
+	if ok {
+		cfg.StorePath = storePathStr
+	} else {
+		cfg.StorePath = defaultStorePath
 	}
 
-	log.Printf("Loaded configuration:\n"+
-		"  Server Port: %d\n"+
-		"  Data Store Type: %s\n"+
-		"  Data Store Connection String: %s\n",
-		cfg.ServerPort, cfg.DataStoreType, cfg.DataStoreConnString)
+	log.Printf("Configuration loaded: GRPC_PORT=%d, HTTP_PORT=%d, STORE_PATH=%s", cfg.GRPCPort, cfg.HTTPPort, cfg.StorePath)
 
 	return cfg
 }
