@@ -2,21 +2,21 @@ package main
 
 import (
 	"log"
-
 	"realtime-model-monitor/internal/config"
 )
 
 func main() {
+	log.Println("Starting realtime-model-monitor...")
+
 	// Load configuration
-	cfg := config.LoadConfig()
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		log.Fatalf("Failed to load configuration: %v", err)
+	}
+	log.Printf("Configuration loaded: %+v", cfg)
 
-	log.Printf("Starting Real-time Model Monitor with configuration: %+v", cfg)
+	// TODO: Initialize and start gRPC server, data stores, etc.
+	log.Printf("Application configured to run on gRPC port: %s", cfg.GRPCPort)
 
-	// TODO: Initialize gRPC server
-	// TODO: Initialize HTTP server
-	// TODO: Initialize data stores
-	// TODO: Start drift detection and XAI modules
-
-	// Keep the main goroutine alive for now
-	select {}
+	log.Println("realtime-model-monitor started successfully.")
 }
