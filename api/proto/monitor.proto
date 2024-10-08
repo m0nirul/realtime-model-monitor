@@ -1,28 +1,27 @@
 syntax = "proto3";
 
-package monitor.v1;
+package monitor;
 
-import "google/protobuf/timestamp.proto";
+option go_package = "realtime-model-monitor/api/proto";
 
-option go_package = "github.com/your-org/realtime-model-monitor/api/proto/monitor/v1";
-
-// ModelMonitorService provides APIs for real-time model monitoring.
-service ModelMonitorService {
-  // LogInference records a single model inference event.
-  rpc LogInference (LogInferenceRequest) returns (LogInferenceResponse);
+service MonitorService {
+  // LogInference records details of a model inference event.
+  rpc LogInference (InferenceLogRequest) returns (InferenceLogResponse);
+  // TODO: Add methods for XAI requests, drift detection triggers, etc.
 }
 
-// LogInferenceRequest is the request for logging a model inference.
-message LogInferenceRequest {
-  string model_id = 1;                         // Identifier for the model.
-  string inference_id = 2;                     // Unique identifier for this specific inference.
-  google.protobuf.Timestamp timestamp = 3;     // Timestamp when the inference occurred.
-  bytes input_data = 4;                        // Serialized input features (e.g., JSON, Protobuf).
-  bytes output_data = 5;                       // Serialized output predictions (e.g., JSON, Protobuf).
-  map<string, string> metadata = 6;            // Optional key-value metadata associated with the inference.
+// InferenceLogRequest contains data related to a single model inference.
+message InferenceLogRequest {
+  string model_id = 1;
+  string inference_id = 2;
+  map<string, string> input_features = 3; // Input features for the model
+  map<string, string> output_predictions = 4; // Model's predictions/outputs
+  int64 timestamp = 5; // Unix timestamp of the inference
+  // Add more fields as needed for metadata, context, user_id, etc.
 }
 
-// LogInferenceResponse is the response for logging a model inference.
-message LogInferenceResponse {
-  // Currently empty, may include status or confirmation in future.
+// InferenceLogResponse confirms the logging of an inference event.
+message InferenceLogResponse {
+  bool success = 1;
+  string message = 2;
 }
