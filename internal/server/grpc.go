@@ -1,54 +1,52 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"log"
-	"net"
-
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/reflection"
+	"time"
 
 	pb "realtime-model-monitor/api/proto"
+	"realtime-model-monitor/internal/storage" // Import the new storage package
 )
 
-// GRPCServer represents our gRPC server instance.
-type GRPCServer struct {
-	server *grpc.Server
-	port   int
+// MonitorService implements the gRPC server for model monitoring.
+type MonitorService struct {
+	pb.UnimplementedMonitorServiceServer
+	Storage storage.InferenceStorage // Add storage dependency
 }
 
-// NewGRPCServer creates a new GRPCServer instance configured with a port.
-// It also enables gRPC reflection for development tools.
-func NewGRPCServer(port int) *GRPCServer {
-	s := grpc.NewServer()
-	reflection.Register(s) // Enable gRPC reflection for development/debugging tools
-
-	return &GRPCServer{
-		server: s,
-		port:   port,
+// NewMonitorService creates a new instance of MonitorService.
+// It now accepts an InferenceStorage implementation for dependency injection.
+func NewMonitorService(storage storage.InferenceStorage) *MonitorService {
+	return &MonitorService{
+		Storage: storage,
 	}
 }
 
-// Start listens on the configured port and begins serving gRPC requests.
-func (gs *GRPCServer) Start() error {
-	addr := fmt.Sprintf(":%d", gs.port)
-	lis, err := net.Listen("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("failed to listen on %s: %w", addr, err)
+// LogInference handles incoming inference requests and stores them using the configured storage.
+func (s *MonitorService) LogInference(ctx context.Context, req *pb.InferenceRequest) (*pb.InferenceResponse, error) {
+	log.Printf("Received inference for model: %s, ID: %s", req.ModelId, req.InferenceId)
+
+	// Convert gRPC request to internal storage record
+	record := storage.InferenceRecord{
+		ModelID:           req.ModelId,
+		InferenceID:       req.InferenceId,
+		InputFeatures:     req.InputFeatures,
+		OutputPredictions: req.OutputPredictions,
+		Timestamp:         time.Unix(0, req.Timestamp), // Convert nanoseconds timestamp to time.Time
 	}
 
-	log.Printf("gRPC server listening on %s", addr)
-	return gs.server.Serve(lis)
-}
+	if err := s.Storage.StoreInference(ctx, record); err != nil {
+		log.Printf("Error storing inference: %v", err)
+		return &pb.InferenceResponse{
+			Success: false,
+			Message: fmt.Sprintf("Failed to store inference: %v", err),
+		}, nil
+	}
 
-// Stop gracefully stops the gRPC server.
-func (gs *GRPCServer) Stop() {
-	gs.server.GracefulStop()
-	log.Println("gRPC server stopped gracefully")
-}
-
-// RegisterMonitorService registers a concrete implementation of the MonitorServiceServer
-// interface with the gRPC server.
-func (gs *GRPCServer) RegisterMonitorService(impl pb.MonitorServiceServer) {
-	pb.RegisterMonitorServiceServer(gs.server, impl)
+	return &pb.InferenceResponse{
+		Success: true,
+		Message: "Inference logged and stored successfully",
+	}, nil
 }
