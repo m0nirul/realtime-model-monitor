@@ -3,50 +3,60 @@ package server
 import (
 	"context"
 	"fmt"
-	"log"
+	"log" // Using log for simplicity for now, will replace with proper logger
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	pb "realtime-model-monitor/api/proto"
-	"realtime-model-monitor/internal/storage" // Import the new storage package
+	"realtime-model-monitor/internal/storage"
 )
 
-// MonitorService implements the gRPC server for model monitoring.
-type MonitorService struct {
+// MonitorServer implements the gRPC server for model monitoring.
+type MonitorServer struct {
 	pb.UnimplementedMonitorServiceServer
-	Storage storage.InferenceStorage // Add storage dependency
+	store storage.Storage
 }
 
-// NewMonitorService creates a new instance of MonitorService.
-// It now accepts an InferenceStorage implementation for dependency injection.
-func NewMonitorService(storage storage.InferenceStorage) *MonitorService {
-	return &MonitorService{
-		Storage: storage,
+// NewMonitorServer creates a new MonitorServer instance.
+func NewMonitorServer(s storage.Storage) *MonitorServer {
+	return &MonitorServer{store: s}
+}
+
+// LogInference handles logging an inference request.
+func (s *MonitorServer) LogInference(ctx context.Context, req *pb.LogInferenceRequest) (*pb.LogInferenceResponse, error) {
+	if req == nil {
+		return nil, status.Errorf(codes.InvalidArgument, "request cannot be nil")
 	}
-}
+	// It's good practice to check if the storage is initialized, though main.go should prevent this.
+	if s.store == nil {
+		log.Printf("ERROR: Storage backend is nil for LogInference request (model_id: %s)", req.GetModelId())
+		return nil, status.Errorf(codes.Internal, "storage backend not initialized")
+	}
 
-// LogInference handles incoming inference requests and stores them using the configured storage.
-func (s *MonitorService) LogInference(ctx context.Context, req *pb.InferenceRequest) (*pb.InferenceResponse, error) {
-	log.Printf("Received inference for model: %s, ID: %s", req.ModelId, req.InferenceId)
-
-	// Convert gRPC request to internal storage record
 	record := storage.InferenceRecord{
-		ModelID:           req.ModelId,
-		InferenceID:       req.InferenceId,
-		InputFeatures:     req.InputFeatures,
-		OutputPredictions: req.OutputPredictions,
-		Timestamp:         time.Unix(0, req.Timestamp), // Convert nanoseconds timestamp to time.Time
+		ID:        req.GetInferenceId(),
+		ModelID:   req.GetModelId(),
+		InputData: req.GetInputData(),
+		OutputData: req.GetOutputData(),
+		Timestamp: time.Now(), // Default to server time
+		Metadata:  req.GetMetadata(),
+	}
+	// Override timestamp if provided in the request
+	if req.GetTimestampUnixNano() != 0 {
+		record.Timestamp = time.Unix(0, req.GetTimestampUnixNano())
 	}
 
-	if err := s.Storage.StoreInference(ctx, record); err != nil {
-		log.Printf("Error storing inference: %v", err)
-		return &pb.InferenceResponse{
-			Success: false,
-			Message: fmt.Sprintf("Failed to store inference: %v", err),
-		}, nil
+	err := s.store.StoreInference(ctx, record)
+	if err != nil {
+		log.Printf("ERROR: Failed to store inference record for model %s (id: %s): %v", req.GetModelId(), req.GetInferenceId(), err)
+		// Return a proper gRPC status error to the client
+		return nil, status.Errorf(codes.Internal, "failed to store inference: %v", err)
 	}
 
-	return &pb.InferenceResponse{
-		Success: true,
-		Message: "Inference logged and stored successfully",
+	log.Printf("INFO: Inference logged: %s for model %s", req.GetInferenceId(), req.GetModelId())
+	return &pb.LogInferenceResponse{
+		Message: fmt.Sprintf("Inference %s for model %s logged successfully", req.GetInferenceId(), req.GetModelId()),
 	}, nil
 }
